@@ -36,7 +36,7 @@ cd ..
 ### 🗄️ 2. Database Seeding
 At the root of `medicalrush`, run:
 ```powershell
-node seed.js
+node backend/seed.js
 ```
 
 ### 🏃 3. Run the App
