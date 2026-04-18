@@ -21,6 +21,7 @@ import api from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { socket } from '@/lib/socket';
 
+
 const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), { 
   ssr: false,
   loading: () => <div className="h-full w-full bg-[#050B18] animate-pulse rounded-[48px]" />
@@ -254,6 +255,7 @@ const DriverDashboard = () => {
           </div>
         </div>
         <div className="flex gap-4 items-center">
+<<<<<<< HEAD
            <Link href="/dashboard/profile">
               <div className="text-right cursor-pointer hover:opacity-80 transition-opacity">
                  <p className="text-xs font-black uppercase tracking-widest">{user?.name || 'Officer'}</p>
@@ -266,6 +268,21 @@ const DriverDashboard = () => {
            >
               <Power className="w-5 h-5" />
            </button>
+=======
+           <div className="text-right hidden sm:block">
+              <p className="text-xs font-black uppercase tracking-widest">Officer Mike</p>
+              <p className="text-[10px] text-blue-500 font-bold">UNIT_MED_911</p>
+           </div>
+           <div 
+             onClick={() => router.push('/')}
+             className="w-10 h-10 bg-slate-900 rounded-2xl flex items-center justify-center border border-white/10 hover:bg-red-500/10 cursor-pointer transition-all"
+           >
+              <Power className="w-5 h-5 text-red-500" />
+           </div>
+           <div className="w-10 h-10 bg-slate-900 rounded-2xl flex items-center justify-center border border-white/10">
+              <Settings className="w-5 h-5 text-gray-500" />
+           </div>
+>>>>>>> c3d37d22d728604821a16f1c6eaf4c73873be898
         </div>
       </div>
  

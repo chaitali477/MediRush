@@ -325,10 +325,10 @@ const renderDashboard = () => (
            <div className="mt-8 flex justify-between items-end">
              <div>
                 <h4 className="text-4xl font-black text-blue-950 tracking-tighter italic">Tactical Map</h4>
-                <p className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.2em] mt-1 flex items-center gap-2">
+                <div className="text-[10px] font-bold text-gray-400 uppercase tracking-[0.2em] mt-1 flex items-center gap-2">
                    <div className="w-1.5 h-1.5 bg-green-500 rounded-full animate-pulse" />
                    Active Domain: India Region
-                </p>
+                </div>
              </div>
              <button 
                 onClick={() => setActiveTab('map')}
