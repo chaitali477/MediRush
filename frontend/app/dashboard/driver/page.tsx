@@ -10,9 +10,11 @@ import {
   Menu,
   Phone,
   Settings,
-  Activity
+  Activity,
+  Zap
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
+import { socket } from '@/lib/socket';
 
 const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), { 
   ssr: false,
@@ -24,39 +26,156 @@ const DriverDashboard = () => {
   const [currentJob, setCurrentJob] = useState<any>(null);
   const [missionActive, setMissionActive] = useState(false);
   const [driverLocation, setDriverLocation] = useState<[number, number]>([28.6139, 77.2090]);
+  const [hospitals, setHospitals] = useState<any[]>([]);
   const [accuracy, setAccuracy] = useState(50);
   const [hasInitialLock, setHasInitialLock] = useState(false);
+  const [patientLocation, setPatientLocation] = useState<[number, number] | null>(null);
+  const [isMounted, setIsMounted] = useState(false);
+  const [showDispatchAlert, setShowDispatchAlert] = useState(false);
+  const [signalCoords, setSignalCoords] = useState<[number, number] | null>(null);
 
   useEffect(() => {
+    setIsMounted(true);
     if (navigator.geolocation) {
       const watchId = navigator.geolocation.watchPosition(
         (pos) => {
           const newLat = pos.coords.latitude;
           const newLng = pos.coords.longitude;
-          
+          const newAcc = pos.coords.accuracy;
+
+          // JITTER FILTER
+          if (newAcc > 60 && hasInitialLock) return;
+
           setHasInitialLock(prev => {
             if (!prev) {
               setDriverLocation([newLat, newLng]);
               return true;
             } else {
-              setDriverLocation(current => [
-                current[0] + (newLat - current[0]) * 0.3,
-                current[1] + (newLng - current[1]) * 0.3
-              ]);
+              setDriverLocation(current => {
+                const alpha = 0.1;
+                const latDiff = Math.abs(newLat - current[0]);
+                const lngDiff = Math.abs(newLng - current[1]);
+                if (latDiff < 0.00001 && lngDiff < 0.00001) return current;
+
+                return [
+                  current[0] + (newLat - current[0]) * alpha,
+                  current[1] + (newLng - current[1]) * alpha
+                ];
+              });
               return true;
             }
           });
-          setAccuracy(pos.coords.accuracy);
+          setAccuracy(newAcc);
+
+          // Real-time Socket Emission
+          if (missionActive && currentJob?.emergencyId) {
+            socket.emit('update_location', {
+               emergencyId: currentJob.emergencyId,
+               ambulanceId: 'UNIT_MED_911',
+               location: [newLat, newLng]
+            });
+          }
         },
-        (err) => console.error(err),
-        { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
+        (err) => {
+          console.error("Tactical GPS Handshake Failed:", err);
+          // FALLBACK: If hardware GPS is restricted/unavailable, use Sector Alpha default
+          if (!hasInitialLock) {
+            console.log("Engaging Inertial Navigation Fallback...");
+            setDriverLocation([28.6139, 77.2090]); // Delhi Sector Base
+            setHasInitialLock(true);
+            setAccuracy(100);
+          }
+        },
+        { enableHighAccuracy: true, maximumAge: 5000, timeout: 5000 }
       );
       return () => navigator.geolocation.clearWatch(watchId);
+    } else {
+        // No Geolocation support
+        setDriverLocation([28.6139, 77.2090]);
+        setHasInitialLock(true);
     }
+  }, []);
+
+  // Fetch Hospitals for Map Overlay
+  useEffect(() => {
+     const fetchHospitals = async () => {
+        try {
+           const res = await api.get('/hospitals');
+           setHospitals(res.data.map((h: any) => ({
+              name: h.name,
+              location: [h.location.coordinates[1], h.location.coordinates[0]]
+           })));
+        } catch (e) { console.error(e); }
+     };
+     fetchHospitals();
+  }, []);
+
+  // Listen for Patient Updates
+  useEffect(() => {
+    if (missionActive && currentJob?.emergencyId) {
+       socket.on('patient_location_broadcast', (data) => {
+          setPatientLocation(data.location);
+       });
+       return () => {
+          socket.off('patient_location_broadcast');
+       };
+    }
+  }, [missionActive, currentJob?.emergencyId]);
+
+  // Listen for Global SOS Notifications
+  useEffect(() => {
+    socket.on('new_emergency', (data) => {
+       const { emergency } = data;
+       // In a real app, we would verify ambulance assignment
+       // For this demo, we auto-populate the job for visibility
+        console.log("Tactics Received:", {
+            jobId: 'EMER-777',
+            patient: [emergency.location.coordinates[1], emergency.location.coordinates[0]],
+            hospital: data.hospital ? [data.hospital.location.coordinates[1], data.hospital.location.coordinates[0]] : 'MISSING'
+        });
+
+        setCurrentJob({
+          emergencyId: 'EMER-777',
+          patientId: emergency._id,
+          locationName: 'Active Sector Incident',
+          coords: [emergency.location.coordinates[1], emergency.location.coordinates[0]], // [lat, lng]
+          hospitalCoords: data.hospital ? [data.hospital.location.coordinates[1], data.hospital.location.coordinates[0]] : null,
+          eta: 'Pending',
+          condition: emergency.type || 'CRITICAL',
+          priority: 'CRITICAL',
+          triage: emergency.triageData || {
+            issue: emergency.type,
+            pain: 'High',
+            status: 'Incoming'
+          },
+          assignedHospital: data.hospital ? data.hospital.name : 'Nearest Trauma Center'
+        });
+       setShowDispatchAlert(true);
+       // Optional: Play alert sound or vibration
+    });
+
+    return () => {
+       socket.off('new_emergency');
+    };
+  }, []);
+
+  // Early Warning Signal
+  useEffect(() => {
+     socket.on('incoming_sos_signal', (data) => {
+        // High-priority status pulse
+        setStatus('alert_detected');
+        if (data.coordinates) {
+            setSignalCoords([data.coordinates[1], data.coordinates[0]]); // [lat, lng]
+        }
+        // Reset status after a few seconds if no mission follows
+        setTimeout(() => setStatus(prev => prev === 'alert_detected' ? 'available' : prev), 10000);
+     });
+     return () => socket.off('incoming_sos_signal');
   }, []);
 
   const simulateJob = () => {
     setCurrentJob({
+      emergencyId: 'EMER-777',
       patientId: '#PAT-9022',
       locationName: 'Central Park West, Sector 7',
       coords: [driverLocation[0] + 0.005, driverLocation[1] + 0.005],
@@ -73,9 +192,31 @@ const DriverDashboard = () => {
   };
 
   const acceptMission = () => {
+    // Ensure we have something to track if job hasn't arrived yet
+    if (!currentJob && signalCoords) {
+        // Is this a Pune Sector signal? (Roughly lng 73-74)
+        const isPune = signalCoords[1] < 75; 
+        
+        setCurrentJob({
+            emergencyId: 'EMER-777-PRE',
+            condition: 'SIGNAL_ACTIVE',
+            locationName: isPune ? 'Pune Sector Incident' : 'Delhi Sector Incident',
+            coords: signalCoords,
+            hospitalCoords: isPune ? [18.5303, 73.8743] : [28.6100, 77.2100], // Ruby Hall vs AIIMS
+            eta: 'Calculating...',
+            assignedHospital: isPune ? 'Ruby Hall Clinic [Tactical]' : 'AIIMS Delhi Trauma [Inertial]',
+            triage: { issue: 'Incoming', pain: 'Unknown', status: 'Analyzing' }
+        });
+    }
+    
     setMissionActive(true);
     setStatus('on_route');
+    if (currentJob?.emergencyId) {
+      socket.emit('join_room', currentJob.emergencyId);
+    }
   };
+
+  if (!isMounted) return <div className="h-screen w-screen bg-slate-900 animate-pulse" />;
 
   if (!hasInitialLock) {
     return (
@@ -93,7 +234,7 @@ const DriverDashboard = () => {
   }
 
   return (
-    <div className="min-h-screen bg-[#050B18] text-white font-sans overflow-hidden flex flex-col">
+    <div className="h-screen bg-[#050B18] text-white font-sans overflow-hidden flex flex-col">
       {/* Header */}
       <div className="p-6 flex justify-between items-center bg-[#050B18] border-b border-white/5">
         <div className="flex items-center gap-3">
@@ -115,6 +256,109 @@ const DriverDashboard = () => {
            </div>
         </div>
       </div>
+ 
+      {/* Dispatch Modal Overlay */}
+      <AnimatePresence>
+        {showDispatchAlert && currentJob && (
+          <motion.div 
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[100] bg-red-950/80 backdrop-blur-md flex items-center justify-center p-6"
+          >
+            <motion.div 
+              initial={{ scale: 0.9, y: 20 }}
+              animate={{ scale: 1, y: 0 }}
+              className="w-full max-w-xl bg-white rounded-[48px] overflow-hidden shadow-2xl"
+            >
+              <div className="bg-red-600 p-10 text-white text-center">
+                 <div className="flex items-center justify-center gap-3 mb-4">
+                    <AlertCircle size={32} className="animate-pulse" />
+                    <h2 className="text-4xl font-black uppercase tracking-tight italic">New Emergency</h2>
+                 </div>
+                 <p className="text-xs font-bold opacity-80 uppercase tracking-[0.2em]">High Priority Sector Alert</p>
+              </div>
+              
+              <div className="p-12">
+                 <div className="space-y-8 mb-12 text-slate-900">
+                    <div className="flex justify-between items-center pb-4 border-b border-gray-100">
+                       <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">Incident Type</span>
+                       <span className="text-xl font-black text-slate-900 uppercase italic">{currentJob.condition}</span>
+                    </div>
+                    <div className="flex justify-between items-center pb-4 border-b border-gray-100">
+                       <span className="text-[10px] font-black text-gray-400 uppercase tracking-widest">ETA to Incident</span>
+                       <span className="text-xl font-black text-red-600 uppercase">3M 45S</span>
+                    </div>
+                    <div className="p-6 bg-blue-50 rounded-3xl border border-blue-100 italic">
+                       <p className="text-sm font-bold text-blue-900 text-center">"Patient reported severe distress. Automated triage suggests immediate transport."</p>
+                    </div>
+                 </div>
+                 
+                 <div className="flex gap-4">
+                    <button 
+                      onClick={() => {
+                        acceptMission();
+                        setShowDispatchAlert(false);
+                      }}
+                      className="flex-1 py-6 bg-red-600 text-white rounded-3xl font-black uppercase text-sm tracking-widest hover:bg-red-700 hover:scale-[1.02] transition-all shadow-xl shadow-red-200"
+                    >
+                       Confirm Dispatch
+                    </button>
+                    <button 
+                      onClick={() => setShowDispatchAlert(false)}
+                      className="px-8 py-6 bg-slate-100 text-slate-400 rounded-3xl font-black uppercase text-xs tracking-widest hover:bg-slate-200 transition-all"
+                    >
+                       Others
+                    </button>
+                 </div>
+              </div>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      {/* Early Warning Alert Bar */}
+      <AnimatePresence>
+         {status === 'alert_detected' && !missionActive && !showDispatchAlert && (
+            <motion.div 
+               initial={{ y: -100 }}
+               animate={{ y: 0 }}
+               exit={{ y: -100 }}
+               className="fixed top-24 left-6 right-6 z-[80] bg-red-600 p-6 rounded-[24px] shadow-2xl flex items-center justify-between border-2 border-white/20"
+            >
+               <div className="flex items-center gap-4">
+                  <div className="w-12 h-12 bg-white rounded-2xl flex items-center justify-center text-red-600 animate-pulse">
+                     <Zap size={24} />
+                  </div>
+                  <div>
+                     <p className="text-[10px] font-black text-red-100 uppercase tracking-widest">Tactical Alert</p>
+                     <h4 className="text-xl font-black italic uppercase tracking-tighter">Signal Detected in Sector</h4>
+                  </div>
+               </div>
+               <div className="flex items-center gap-4">
+                  <div className="text-right hidden sm:block">
+                     <p className="text-[10px] font-black text-red-100 uppercase tracking-widest">Awaiting Triage</p>
+                     <p className="text-xs font-bold font-mono uppercase tracking-widest">Analyzing...</p>
+                  </div>
+                  <button 
+                    onClick={() => {
+                        acceptMission();
+                        setStatus('available');
+                    }}
+                    className="px-6 py-3 bg-white text-red-600 rounded-xl font-black uppercase text-[10px] tracking-widest hover:scale-105 transition-all shadow-lg"
+                  >
+                     Accept Now
+                  </button>
+                  <button 
+                    onClick={() => setStatus('available')}
+                    className="p-3 bg-white/10 rounded-xl text-white/60 hover:text-white"
+                  >
+                     <Menu size={18} />
+                  </button>
+               </div>
+            </motion.div>
+         )}
+      </AnimatePresence>
 
       {/* Main Content Area */}
       <div className="flex-1 relative flex flex-col">
@@ -208,8 +452,16 @@ const DriverDashboard = () => {
                className="flex-1 flex flex-col"
             >
                {/* Mission Tactical HUD */}
-               <div className="flex-1 relative overflow-hidden bg-slate-950">
-                  <RealTimeMap userLocation={driverLocation} ambulanceLocation={currentJob.coords} accuracy={accuracy} zoom={15} />
+               <div className="flex-1 min-h-0 relative overflow-hidden">
+                <RealTimeMap 
+                   userLocation={driverLocation} 
+                   targetLocation={patientLocation || currentJob?.coords || signalCoords} 
+                   hospitalLocation={currentJob?.hospitalCoords}
+                   hospitals={hospitals}
+                   accuracy={accuracy} 
+                   zoom={15} 
+                   mode="driver"
+                />
 
                   {/* Top Data Overlay */}
                   <div className="absolute top-8 left-8 right-8 z-20 flex gap-4">
@@ -242,17 +494,25 @@ const DriverDashboard = () => {
                         <div className="w-16 h-16 bg-blue-600 rounded-3xl flex items-center justify-center shadow-xl">
                            <Navigation size={32} className="rotate-45" />
                         </div>
-                        <div className="flex-1">
+                 <div className="flex-1">
                            <h4 className="text-[10px] font-black text-slate-500 uppercase tracking-[0.2em] mb-1">Tactical Navigation</h4>
                            <h3 className="text-xl font-black uppercase tracking-tight truncate">{currentJob.assignedHospital}</h3>
                            <p className="text-xs font-bold text-blue-400 uppercase tracking-widest mt-1">Direct ICU Allocation Confirmed</p>
                         </div>
-                        <button 
-                           onClick={() => setMissionActive(false)}
-                           className="px-8 py-4 bg-white/5 border border-white/10 rounded-2xl text-[10px] font-black uppercase tracking-widest hover:bg-white/10 transition-all font-mono"
-                        >
-                           End
-                        </button>
+                        <div className="flex gap-2">
+                           <button 
+                             className="w-14 h-14 bg-white/5 rounded-2xl flex items-center justify-center border border-white/10 text-white/40 hover:text-white"
+                             title="Recenter Objective"
+                           >
+                             <MapPin size={24} />
+                           </button>
+                           <button 
+                              onClick={() => setMissionActive(false)}
+                              className="px-8 py-4 bg-red-600/10 border border-red-500/20 rounded-2xl text-[10px] font-black uppercase tracking-widest text-red-500 hover:bg-red-600 hover:text-white transition-all font-mono"
+                           >
+                              Abort
+                           </button>
+                        </div>
                      </div>
                   </div>
                </div>

@@ -4,6 +4,9 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { Phone, MapPin, Activity, Bell, Settings, Navigation } from 'lucide-react';
 import api from '@/lib/api';
 import dynamic from 'next/dynamic';
+import { socket } from '@/lib/socket';
+
+import { useSearchParams } from 'next/navigation';
 
 const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), { 
   ssr: false,
@@ -11,42 +14,70 @@ const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), {
 });
 
 const PatientDashboard = () => {
+  const searchParams = useSearchParams();
+  const autoSos = searchParams.get('auto_sos') === 'true';
   const [sosActive, setSosActive] = useState(false);
   const [showQuestionnaire, setShowQuestionnaire] = useState(false);
   const [triageStep, setTriageStep] = useState(1);
   const [answers, setAnswers] = useState<any>({});
   const [trackingActive, setTrackingActive] = useState(false);
-  const [location, setLocation] = useState<[number, number]>([28.6139, 77.2090]); // Delhi defaults
+  const [location, setLocation] = useState<[number, number] | null>(null);
   const [accuracy, setAccuracy] = useState(50);
   const [gpsStatus, setGpsStatus] = useState<'Searching' | 'Acquired' | 'Error'>('Searching');
   const [hasInitialLock, setHasInitialLock] = useState(false);
-  const [ambulanceLocation, setAmbulanceLocation] = useState<[number, number]>([28.6100, 77.2000]);
+  const [stableCount, setStableCount] = useState(0); 
+  const [ambulanceLocation, setAmbulanceLocation] = useState<[number, number] | null>(null);
+  const [isMounted, setIsMounted] = useState(false);
+  const [assignedHospital, setAssignedHospital] = useState('AIIMS Delhi Trauma');
 
   useEffect(() => {
+    setIsMounted(true);
     if (navigator.geolocation) {
       const watchId = navigator.geolocation.watchPosition(
         (pos) => {
           const newLat = pos.coords.latitude;
           const newLng = pos.coords.longitude;
-          
+          const newAcc = pos.coords.accuracy;
+
+          // JITTER FILTER: Ignore low-confidence updates (accuracy > 60m)
+          // unless we have no initial lock.
+          if (newAcc > 60 && hasInitialLock) return;
+
           setHasInitialLock(prev => {
             if (!prev) {
-              // Snap directly on first lock
               setLocation([newLat, newLng]);
-              setAmbulanceLocation([newLat - 0.005, newLng - 0.005]); // Move ambulance nearby
+              setStableCount(1);
               return true;
             } else {
-              // Apply smoothing only after first lock
-              setLocation(current => [
-                current[0] + (newLat - current[0]) * 0.3,
-                current[1] + (newLng - current[1]) * 0.3
-              ]);
+              setStableCount(c => Math.min(c + 1, 10)); // Require 10 hits for "Full Stability"
+              
+              setLocation(current => {
+                if (!current) return [newLat, newLng];
+                const alpha = stableCount < 5 ? 0.3 : 0.05; // Use heavy smoothing after initial settle
+                
+                const latDiff = Math.abs(newLat - current[0]);
+                const lngDiff = Math.abs(newLng - current[1]);
+                if (latDiff < 0.000005 && lngDiff < 0.000005) return current;
+
+                return [
+                  current[0] + (newLat - current[0]) * alpha,
+                  current[1] + (newLng - current[1]) * alpha
+                ];
+              });
               return true;
             }
           });
           
-          setAccuracy(pos.coords.accuracy);
+          setAccuracy(newAcc);
           setGpsStatus('Acquired');
+
+          // Stream Patient Location to Responders
+          if (trackingActive) {
+            socket.emit('patient_location_update', {
+              emergencyId: 'EMER-777',
+              location: [newLat, newLng]
+            });
+          }
         },
         (err) => {
           console.error(err);
@@ -64,23 +95,38 @@ const PatientDashboard = () => {
     }
   }, []);
 
-  // Simulate ambulance moving towards user
+  // Auto-SOS Trigger Logic
+  useEffect(() => {
+     if (autoSos && hasInitialLock && !sosActive && !trackingActive) {
+        triggerSOSInitial();
+     }
+  }, [autoSos, hasInitialLock, sosActive, trackingActive]);
+
+  // Real-time Socket Listener
   useEffect(() => {
     if (trackingActive) {
-      const interval = setInterval(() => {
-        setAmbulanceLocation(prev => [
-          prev[0] + (location[0] - prev[0]) * 0.1,
-          prev[1] + (location[1] - prev[1]) * 0.1
-        ]);
-      }, 2000);
-      return () => clearInterval(interval);
+      socket.on('ambulance_location_update', (data) => {
+        // data: { ambulanceId, location: [lat, lng] }
+        setAmbulanceLocation(data.location);
+      });
+      return () => {
+        socket.off('ambulance_location_update');
+      };
     }
-  }, [trackingActive, location]);
+  }, [trackingActive]);
 
   const triggerSOSInitial = () => {
     setSosActive(true);
     setShowQuestionnaire(true);
     setTriageStep(1);
+    
+    // EARLY WARNING: Notify responders that an SOS is being prepared
+    if (location) {
+        socket.emit('initial_sos_alert', { 
+           coordinates: [location[1], location[0]], // [lng, lat]
+           timestamp: new Date().toISOString()
+        });
+    }
   };
 
   const handleTriageAnswer = (q: string, a: string) => {
@@ -95,13 +141,31 @@ const PatientDashboard = () => {
   const finalizeEmergency = async () => {
     setShowQuestionnaire(false);
     setTrackingActive(true);
+    
+    // Sector Detection for Destination Display
+    if (location) {
+        if (location[1] < 75) {
+            setAssignedHospital('Ruby Hall Clinic (Pune)');
+        } else {
+            setAssignedHospital('AIIMS Delhi Trauma');
+        }
+    }
+
+    // LOCK AMBULANCE POSITION relative to stable location for simulation consistency
+    if (location) {
+      setAmbulanceLocation([location[0] - 0.005, location[1] - 0.005]);
+    }
+
+    socket.emit('join_room', 'EMER-777'); // Using demo ID
     try {
-      await api.post('/emergency', {
-        coordinates: [location[1], location[0]], // API expects [lng, lat]
-        type: answers['main_issue'] || 'CRITICAL',
-        contactNumber: '9999999999',
-        triageData: answers
-      });
+      if (location) {
+        await api.post('/emergencies', {
+          coordinates: [location[1], location[0]], // API expects [lng, lat]
+          type: answers['main_issue'] || 'CRITICAL',
+          contactNumber: '9999999999',
+          triageData: answers
+        });
+      }
     } catch (e) {
       console.error(e);
     }
@@ -140,13 +204,17 @@ const PatientDashboard = () => {
         ) : !trackingActive ? (
           <>
             <div className="mb-10 text-center">
-              <h2 className="text-5xl font-black text-slate-900 tracking-tight leading-tight mb-4 italic uppercase">Ready for<br/>Assistance.</h2>
-              <p className="text-slate-400 font-bold uppercase text-[10px] tracking-[0.3em]">Precision Response Active • GPS Secured</p>
+              <h2 className="text-5xl font-black text-slate-900 tracking-tight leading-tight mb-4 italic uppercase">
+                 {stableCount < 8 ? 'Stabilizing GPS...' : 'Ready for Assistance.'}
+              </h2>
+              <p className="text-slate-400 font-bold uppercase text-[10px] tracking-[0.3em]">
+                 {stableCount < 8 ? 'Acquiring Surgical Accuracy' : 'Precision Response Active • GPS Secured'}
+              </p>
             </div>
 
             {/* Real Map Preview */}
             <div className="w-full h-80 bg-white rounded-[48px] mb-8 relative overflow-hidden border-4 border-white shadow-2xl shadow-blue-900/10">
-               <RealTimeMap userLocation={location} accuracy={accuracy} zoom={14} />
+               {location && <RealTimeMap userLocation={location} accuracy={accuracy} zoom={14} />}
                
                {/* GPS Status Overlay */}
                <div className="absolute top-6 left-6 right-6 z-10 flex flex-col gap-2">
@@ -161,7 +229,7 @@ const PatientDashboard = () => {
                        </span>
                     </div>
                     <span className="text-[8px] font-mono text-slate-400">
-                       {location[0].toFixed(5)}, {location[1].toFixed(5)}
+                       {location ? `${location[0].toFixed(5)}, ${location[1].toFixed(5)}` : 'Awaiting Lock...'}
                     </span>
                  </div>
                  {gpsStatus === 'Error' && (
@@ -192,7 +260,13 @@ const PatientDashboard = () => {
             className="space-y-6"
           >
              <div className="h-[500px] bg-white rounded-[48px] relative overflow-hidden shadow-2xl border-4 border-white">
-                <RealTimeMap userLocation={location} ambulanceLocation={ambulanceLocation} accuracy={accuracy} zoom={15} />
+                <RealTimeMap 
+                  userLocation={location} 
+                  targetLocation={ambulanceLocation || (location ? [location[0] + 0.005, location[1] + 0.005] : undefined)} 
+                  accuracy={accuracy} 
+                  zoom={15} 
+                  mode="patient"
+                />
                 
                 {/* Tracking Header Overlay */}
                 <div className="absolute top-8 left-8 right-8 flex justify-between items-center z-10">
@@ -209,7 +283,7 @@ const PatientDashboard = () => {
              <div className="bg-blue-600 p-10 rounded-[48px] shadow-2xl shadow-blue-500/30 text-white flex items-center justify-between group overflow-hidden relative">
                 <div className="relative z-10 transition-transform group-hover:translate-x-2">
                    <p className="text-[10px] font-black opacity-60 uppercase tracking-widest mb-1">Destination Center</p>
-                   <h4 className="text-2xl font-black uppercase tracking-tighter italic">AIIMS Delhi Trauma</h4>
+                   <h4 className="text-2xl font-black uppercase tracking-tighter italic">{assignedHospital}</h4>
                 </div>
                 <div className="w-16 h-16 bg-white rounded-3xl flex items-center justify-center text-blue-600 shadow-xl group-hover:rotate-12 transition-all relative z-10">
                    <Phone size={32} />

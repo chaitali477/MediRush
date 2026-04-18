@@ -88,6 +88,34 @@ export default function LandingPage() {
         <span>Security Audit</span>
         <span>Help Center</span>
       </div>
+
+      {/* High-Urgency Floating SOS Button */}
+      <div className="fixed bottom-10 right-10 z-[100]">
+        <Link href="/dashboard/patient?auto_sos=true">
+          <motion.button
+            whileHover={{ scale: 1.1 }}
+            whileTap={{ scale: 0.9 }}
+            initial={{ y: 100, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            className="group relative flex items-center gap-4 bg-red-600 p-2 rounded-full shadow-2xl shadow-red-500/50 border-4 border-white"
+          >
+            <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center text-red-600 shadow-inner group-hover:rotate-12 transition-transform">
+               <Heart className="w-10 h-10 fill-red-600" />
+            </div>
+            <div className="pr-8 text-left py-2">
+               <p className="text-white text-[10px] font-black uppercase tracking-[0.2em] opacity-80 mb-1 leading-none">Emergency</p>
+               <h3 className="text-white text-3xl font-black italic uppercase tracking-tighter leading-none">SOS</h3>
+            </div>
+            
+            {/* Pulsing Alarm Effect */}
+            <motion.div 
+               animate={{ scale: [1, 1.4], opacity: [0.3, 0] }}
+               transition={{ duration: 1.5, repeat: Infinity }}
+               className="absolute inset-0 bg-red-600 rounded-full -z-10"
+            />
+          </motion.button>
+        </Link>
+      </div>
     </div>
   );
 }

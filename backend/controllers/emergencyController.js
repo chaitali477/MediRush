@@ -36,8 +36,8 @@ export const createEmergency = async (req, res) => {
 
       // Notify via socket
       const io = req.app.get('io');
-      io.emit('new_emergency', { emergency, ambulance });
-      io.to(ambulance.driverId.toString()).emit('emergency_assigned', emergency);
+      io.emit('new_emergency', { emergency, ambulance, hospital });
+      io.to(ambulance.driverId.toString()).emit('emergency_assigned', { emergency, hospital });
       
       res.status(201).json({ emergency, ambulance, hospital });
     } else {

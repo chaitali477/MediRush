@@ -17,6 +17,7 @@ import {
   Hospital,
   ShieldAlert
 } from 'lucide-react';
+import { socket } from '@/lib/socket';
 
 const AdminDashboard = () => {
   const router = useRouter();
@@ -37,6 +38,22 @@ const AdminDashboard = () => {
     employeeId: "#ADM-9022",
     clearance: "LEVEL 5"
   });
+
+  const [fleetLocation, setFleetLocation] = useState<any>({});
+
+  React.useEffect(() => {
+    socket.on('location_updated', (data) => {
+      // data: { ambulanceId, location: [lat, lng] }
+      setFleetLocation((prev: any) => ({
+        ...prev,
+        [data.ambulanceId]: data.location
+      }));
+    });
+
+    return () => {
+      socket.off('location_updated');
+    };
+  }, []);
 
   const handleProfileUpdate = (e: React.FormEvent) => {
     e.preventDefault();

@@ -16,6 +16,7 @@ import {
   AlertTriangle,
   Hospital
 } from 'lucide-react';
+import { socket } from '@/lib/socket';
 
 const HospitalDashboard = () => {
   const router = useRouter();
@@ -32,6 +33,32 @@ const HospitalDashboard = () => {
     employeeId: "#HSP-4411",
     clearance: "LEVEL 4"
   });
+
+  const [activeEmergency, setActiveEmergency] = useState<any>(null);
+
+  React.useEffect(() => {
+    socket.emit('join_room', 'EMER-777'); // Join demo room
+
+    socket.on('ambulance_location_update', (data) => {
+      // data: { ambulanceId, location: [lat, lng] }
+      setActiveEmergency((prev: any) => ({
+        ...prev,
+        ambulanceLocation: data.location
+      }));
+    });
+
+    socket.on('patient_location_broadcast', (data) => {
+       setActiveEmergency((prev: any) => ({
+          ...prev,
+          patientLocation: data.location
+       }));
+    });
+
+    return () => {
+      socket.off('ambulance_location_update');
+      socket.off('patient_location_broadcast');
+    };
+  }, []);
 
   const handleProfileUpdate = (e: React.FormEvent) => {
     e.preventDefault();
@@ -149,7 +176,14 @@ const HospitalDashboard = () => {
         {/* Dynamic Main Content */}
         <main className="p-8">
            {activeTab === 'dashboard' && renderDashboard()}
-           {activeTab === 'map' && renderMap(selectedUnit, setSelectedUnit)}
+           {activeTab === 'map' && (
+              <RealTimeMap 
+                userLocation={[28.6139, 77.2090]} // Delta Center
+                targetLocation={activeEmergency?.ambulanceLocation}
+                hospitals={[]} // We'll add dynamic fetch if needed
+                mode="hospital"
+              />
+           )}
            {activeTab === 'resources' && renderResources()}
            {activeTab === 'dispatch' && renderDispatch()}
            {activeTab === 'settings' && renderSettings()}

@@ -39,8 +39,24 @@ io.on('connection', (socket) => {
   });
 
   socket.on('update_location', (data) => {
-    // data: { ambulanceId, location: [lng, lat] }
+    // data: { emergencyId, ambulanceId, location: [lat, lng] }
+    if (data.emergencyId) {
+      socket.to(data.emergencyId).emit('ambulance_location_update', data);
+    }
     io.emit('location_updated', data);
+  });
+
+  socket.on('patient_location_update', (data) => {
+    // data: { emergencyId, location: [lat, lng] }
+    if (data.emergencyId) {
+      socket.to(data.emergencyId).emit('patient_location_broadcast', data);
+    }
+  });
+
+  socket.on('initial_sos_alert', (data) => {
+    // Global broadcast for early warning
+    socket.broadcast.emit('incoming_sos_signal', data);
+    console.log('Incoming Tactical Signal Detected from Patient');
   });
 
   socket.on('disconnect', () => {
