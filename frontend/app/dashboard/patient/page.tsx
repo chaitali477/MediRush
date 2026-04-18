@@ -1,12 +1,11 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Phone, MapPin, Activity, Bell, Settings, Navigation } from 'lucide-react';
+import { Phone, MapPin, Activity, Bell, Settings, Navigation, LogOut } from 'lucide-react';
 import api from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { socket } from '@/lib/socket';
-
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
 
 const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), {
   ssr: false,
@@ -14,12 +13,13 @@ const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), {
 });
 
 const PatientDashboard = () => {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const autoSos = searchParams.get('auto_sos') === 'true';
   const [sosActive, setSosActive] = useState(false);
   const [showQuestionnaire, setShowQuestionnaire] = useState(false);
   const [triageStep, setTriageStep] = useState(1);
-  const [answers, setAnswers] = useState<any>({});
+  const [triageData, setTriageData] = useState<any>({});
   const [trackingActive, setTrackingActive] = useState(false);
   const [location, setLocation] = useState<[number, number] | null>(null);
   const [accuracy, setAccuracy] = useState(50);
@@ -39,21 +39,18 @@ const PatientDashboard = () => {
           const newLng = pos.coords.longitude;
           const newAcc = pos.coords.accuracy;
 
-          // JITTER FILTER: Ignore low-confidence updates (accuracy > 60m)
-          // unless we have no initial lock.
-          if (newAcc > 60 && hasInitialLock) return;
+          if (newAcc > 100 && hasInitialLock) return;
 
           setHasInitialLock(prev => {
             if (!prev) {
               setLocation([newLat, newLng]);
-              setStableCount(1);
               return true;
             } else {
-              setStableCount(c => Math.min(c + 1, 10)); // Require 10 hits for "Full Stability"
+              setStableCount(c => Math.min(c + 1, 10));
 
               setLocation(current => {
                 if (!current) return [newLat, newLng];
-                const alpha = stableCount < 5 ? 0.3 : 0.05; // Use heavy smoothing after initial settle
+                const alpha = stableCount < 5 ? 0.3 : 0.05;
 
                 const latDiff = Math.abs(newLat - current[0]);
                 const lngDiff = Math.abs(newLng - current[1]);
@@ -71,9 +68,8 @@ const PatientDashboard = () => {
           setAccuracy(newAcc);
           setGpsStatus('Acquired');
 
-          // Stream Patient Location to Responders
           if (trackingActive) {
-            socket.emit('patient_location_update', {
+            socket.emit('update_location', {
               emergencyId: 'EMER-777',
               location: [newLat, newLng]
             });
@@ -90,47 +86,41 @@ const PatientDashboard = () => {
         }
       );
       return () => navigator.geolocation.clearWatch(watchId);
-    } else {
-      setGpsStatus('Error');
     }
-  }, []);
+  }, [trackingActive, stableCount]);
 
-  // Auto-SOS Trigger Logic
   useEffect(() => {
     if (autoSos && hasInitialLock && !sosActive && !trackingActive) {
       triggerSOSInitial();
     }
   }, [autoSos, hasInitialLock, sosActive, trackingActive]);
 
-  // Real-time Socket Listener
   useEffect(() => {
-    if (trackingActive) {
-      socket.on('ambulance_location_update', (data) => {
-        // data: { ambulanceId, location: [lat, lng] }
-        setAmbulanceLocation(data.location);
-      });
-      return () => {
-        socket.off('ambulance_location_update');
-      };
-    }
-  }, [trackingActive]);
+    socket.on('ambulance_location_update', (data) => {
+      setAmbulanceLocation(data.location);
+    });
+    return () => {
+      socket.off('ambulance_location_update');
+    };
+  }, []);
 
   const triggerSOSInitial = () => {
     setSosActive(true);
     setShowQuestionnaire(true);
     setTriageStep(1);
 
-    // EARLY WARNING: Notify responders that an SOS is being prepared
     if (location) {
       socket.emit('initial_sos_alert', {
-        coordinates: [location[1], location[0]], // [lng, lat]
+        coordinates: [location[1], location[0]],
         timestamp: new Date().toISOString()
       });
     }
   };
 
-  const handleTriageAnswer = (q: string, a: string) => {
-    setAnswers({ ...answers, [q]: a });
+  const handleTriageAnswer = (key: string, value: string) => {
+    const newData = { ...triageData, [key]: value };
+    setTriageData(newData);
+
     if (triageStep < 3) {
       setTriageStep(triageStep + 1);
     } else {
@@ -142,7 +132,6 @@ const PatientDashboard = () => {
     setShowQuestionnaire(false);
     setTrackingActive(true);
 
-    // Sector Detection for Destination Display
     if (location) {
       if (location[1] < 75) {
         setAssignedHospital('Ruby Hall Clinic (Pune)');
@@ -151,29 +140,27 @@ const PatientDashboard = () => {
       }
     }
 
-    // LOCK AMBULANCE POSITION relative to stable location for simulation consistency
-    if (location) {
-      setAmbulanceLocation([location[0] - 0.005, location[1] - 0.005]);
-    }
+    const mockLat = location ? location[0] + 0.005 : 28.6189;
+    const mockLng = location ? location[1] + 0.005 : 77.2140;
+    setAmbulanceLocation([mockLat, mockLng]);
 
-    socket.emit('join_room', 'EMER-777'); // Using demo ID
     try {
-      if (location) {
-        await api.post('/emergencies', {
-          coordinates: [location[1], location[0]], // API expects [lng, lat]
-          type: answers['main_issue'] || 'CRITICAL',
-          contactNumber: '9999999999',
-          triageData: answers
-        });
-      }
+      await api.post('/emergency', {
+        patientLocation: {
+          type: 'Point',
+          coordinates: [location ? location[1] : 77.2090, location ? location[0] : 28.6139]
+        },
+        triageData
+      });
     } catch (e) {
       console.error(e);
     }
   };
 
+  if (!isMounted) return null;
+
   return (
     <div className="min-h-screen bg-slate-50 text-gray-900 font-sans pb-24 overflow-x-hidden">
-      {/* Header */}
       <header className="p-6 bg-white flex justify-between items-center border-b border-gray-100 sticky top-0 z-40">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-red-600 rounded-2xl flex items-center justify-center text-white shadow-lg shadow-red-100">
@@ -182,6 +169,12 @@ const PatientDashboard = () => {
           <h1 className="text-xl font-black text-slate-800 tracking-tighter uppercase">MediRush</h1>
         </div>
         <div className="flex gap-4">
+          <button
+            onClick={() => router.push('/')}
+            className="w-10 h-10 bg-slate-50 rounded-2xl flex items-center justify-center border border-slate-200 hover:bg-red-50 hover:border-red-100 group transition-all"
+          >
+            <LogOut className="w-5 h-5 text-slate-400 group-hover:text-red-600 transition-colors" />
+          </button>
           <button className="w-10 h-10 bg-slate-50 rounded-2xl flex items-center justify-center border border-slate-200">
             <Bell className="w-5 h-5 text-slate-400" />
           </button>
@@ -204,7 +197,7 @@ const PatientDashboard = () => {
         ) : !trackingActive ? (
           <>
             <div className="mb-10 text-center">
-              <h2 className="text-5xl font-black text-slate-900 tracking-tight leading-tight mb-4 italic uppercase">
+              <h2 className="text-4xl font-black text-slate-900 tracking-tighter italic uppercase mb-2 leading-none">
                 {stableCount < 8 ? 'Stabilizing GPS...' : 'Ready for Assistance.'}
               </h2>
               <p className="text-slate-400 font-bold uppercase text-[10px] tracking-[0.3em]">
@@ -212,11 +205,9 @@ const PatientDashboard = () => {
               </p>
             </div>
 
-            {/* Real Map Preview */}
             <div className="w-full h-80 bg-white rounded-[48px] mb-8 relative overflow-hidden border-4 border-white shadow-2xl shadow-blue-900/10">
               {location && <RealTimeMap userLocation={location} accuracy={accuracy} zoom={14} />}
 
-              {/* GPS Status Overlay */}
               <div className="absolute top-6 left-6 right-6 z-10 flex flex-col gap-2">
                 <div className="flex justify-between items-center bg-white/90 backdrop-blur-md px-4 py-3 rounded-2xl shadow-xl border border-blue-100">
                   <div className="flex items-center gap-2">
@@ -240,12 +231,12 @@ const PatientDashboard = () => {
             </div>
 
             <div className="grid grid-cols-2 gap-4">
-              <div className="bg-white p-8 rounded-[40px] border border-slate-100 shadow-sm text-center">
+              <div className="bg-white p-8 rounded-[40px] text-center border border-gray-100 shadow-xl shadow-blue-900/5">
                 <div className="w-12 h-12 bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center mb-4 mx-auto"><Activity size={24} /></div>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Status</p>
                 <p className="text-xl font-black text-slate-900">HEALTHY</p>
               </div>
-              <div className="bg-white p-8 rounded-[40px] border border-slate-100 shadow-sm text-center">
+              <div className="bg-white p-8 rounded-[40px] text-center border border-gray-100 shadow-xl shadow-blue-900/5">
                 <div className="w-12 h-12 bg-green-50 text-green-600 rounded-2xl flex items-center justify-center mb-4 mx-auto"><ShieldCircle size={24} /></div>
                 <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest mb-1">Safety</p>
                 <p className="text-xl font-black text-slate-900">LOCKED</p>
@@ -267,7 +258,6 @@ const PatientDashboard = () => {
                 mode="patient"
               />
 
-              {/* Tracking Header Overlay */}
               <div className="absolute top-8 left-8 right-8 flex justify-between items-center z-10">
                 <div className="bg-slate-950/90 backdrop-blur-xl px-6 py-3 rounded-3xl border border-white/10 shadow-2xl">
                   <p className="text-[10px] font-black text-red-500 uppercase tracking-[0.2em] mb-1">Emergency Dispatch</p>
@@ -293,19 +283,23 @@ const PatientDashboard = () => {
         )}
       </main>
 
-      {/* SOS / Triage Overlay */}
       <AnimatePresence>
-        {!trackingActive && (
-          <div className="fixed bottom-12 left-0 right-0 flex justify-center z-50">
-            {!sosActive ? (
-              <motion.button
-                layoutId="sos"
+        {!trackingActive && !showQuestionnaire && (
+          <motion.div
+            initial={{ y: 100, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 100, opacity: 0 }}
+            className="fixed bottom-12 left-0 right-0 p-6 flex justify-center z-50 px-10"
+          >
+            <div className="relative w-full max-w-lg">
+              <button
                 onClick={triggerSOSInitial}
-                whileHover={{ scale: 1.05 }}
-                whileTap={{ scale: 0.95 }}
-                className="w-32 h-32 bg-red-600 rounded-[48px] shadow-2xl shadow-red-500/40 flex items-center justify-center text-white border-4 border-white relative group"
+                disabled={stableCount < 5}
+                className={`w-full h-32 rounded-[48px] flex flex-col items-center justify-center relative overflow-hidden transition-all shadow-2xl shadow-red-500/40 ${
+                  stableCount < 5 ? 'bg-slate-300 pointer-events-none' : 'bg-red-600 hover:bg-red-700 active:scale-95'
+                }`}
               >
-                <div className="flex flex-col items-center">
+                <div className="relative z-10 flex flex-col items-center text-white">
                   <span className="text-4xl font-black mb-1 italic">SOS</span>
                   <span className="text-[8px] font-bold uppercase tracking-[0.3em] opacity-80">Trigger Dispatch</span>
                 </div>
@@ -314,12 +308,21 @@ const PatientDashboard = () => {
                   transition={{ duration: 2, repeat: Infinity }}
                   className="absolute inset-0 bg-red-600 rounded-[48px] -z-10 shadow-inner"
                 />
-              </motion.button>
-            ) : (
-              <motion.div
-                layoutId="sos"
-                className="w-[92%] max-w-sm bg-slate-950 rounded-[56px] p-12 text-white shadow-2xl border border-white/10"
-              >
+              </button>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {showQuestionnaire && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            className="fixed inset-0 z-[100] bg-slate-950/90 backdrop-blur-2xl flex items-center justify-center p-6"
+          >
+            <div className="w-full max-w-sm text-white">
+              <AnimatePresence mode="wait">
                 {showQuestionnaire ? (
                   <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
                     <div className="flex justify-between items-center mb-10">
@@ -360,36 +363,28 @@ const PatientDashboard = () => {
                   </motion.div>
                 ) : (
                   <div className="text-center">
-                    <div className="w-20 h-20 bg-red-600/10 rounded-3xl flex items-center justify-center mx-auto mb-8 border border-red-500/20">
+                    <div className="w-20 h-20 bg-red-500/10 rounded-3xl flex items-center justify-center mb-8 mx-auto border border-red-500/20">
                       <Activity className="w-10 h-10 text-red-500 animate-pulse" />
                     </div>
                     <h3 className="text-4xl font-black italic tracking-tighter uppercase mb-3">CONNECTED.</h3>
                     <p className="text-slate-500 font-bold text-[11px] uppercase tracking-widest mb-10 leading-relaxed px-4">Establishing encrypted link to nearest medical unit...</p>
-                    <button onClick={() => setSosActive(false)} className="px-10 py-4 bg-white/5 rounded-2xl text-[10px] font-black text-white/60 uppercase tracking-widest hover:text-white hover:bg-white/10 transition-all">Cancel Request</button>
                   </div>
                 )}
-              </motion.div>
-            )}
-          </div>
+              </AnimatePresence>
+            </div>
+          </motion.div>
         )}
       </AnimatePresence>
     </div>
   );
 };
 
-const ShieldCircle = ({ size = 24, className }: any) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" className={className} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
-    <circle cx="12" cy="12" r="3" />
-  </svg>
-);
-
-const Truck = ({ size = 24, className }: any) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className}>
-    <rect x="1" y="3" width="15" height="13" />
-    <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
-    <circle cx="5.5" cy="18.5" r="2.5" />
-    <circle cx="18.5" cy="18.5" r="2.5" />
+// Tactical Icon Support
+const ShieldCircle = ({ size }: { size: number }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <path d="M12 22C12 22 20 18 20 12V5L12 2L4 5V12C4 18 12 22 12 22Z" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    <path d="M12 8V12" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+    <path d="M12 16H12.01" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
   </svg>
 );
 

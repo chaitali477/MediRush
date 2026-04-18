@@ -11,10 +11,13 @@ import {
   Phone,
   Settings,
   Activity,
-  Zap
+  Zap,
+  Power
 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import { socket } from '@/lib/socket';
+
+import { useRouter } from 'next/navigation';
 
 const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), { 
   ssr: false,
@@ -22,6 +25,7 @@ const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), {
 });
 
 const DriverDashboard = () => {
+  const router = useRouter();
   const [status, setStatus] = useState('available'); // available, busy, on_route
   const [currentJob, setCurrentJob] = useState<any>(null);
   const [missionActive, setMissionActive] = useState(false);
@@ -250,6 +254,12 @@ const DriverDashboard = () => {
            <div className="text-right hidden sm:block">
               <p className="text-xs font-black uppercase tracking-widest">Officer Mike</p>
               <p className="text-[10px] text-blue-500 font-bold">UNIT_MED_911</p>
+           </div>
+           <div 
+             onClick={() => router.push('/')}
+             className="w-10 h-10 bg-slate-900 rounded-2xl flex items-center justify-center border border-white/10 hover:bg-red-500/10 cursor-pointer transition-all"
+           >
+              <Power className="w-5 h-5 text-red-500" />
            </div>
            <div className="w-10 h-10 bg-slate-900 rounded-2xl flex items-center justify-center border border-white/10">
               <Settings className="w-5 h-5 text-gray-500" />
