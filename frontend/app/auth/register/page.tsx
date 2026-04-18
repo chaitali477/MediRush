@@ -5,7 +5,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 import Link from 'next/link';
-import { Heart, ShieldPulse, User, Phone, Mail, Lock, Plus, X } from 'lucide-react';
+import { Heart, ShieldPlus, User, Phone, Mail, Lock, Plus, X } from 'lucide-react';
 
 const RegisterPage = () => {
   const router = useRouter();
@@ -150,12 +150,12 @@ const RegisterPage = () => {
                       className="space-y-6"
                     >
                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          <InputField label="Full Name" icon={<User size={18}/>} placeholder="John Doe" value={formData.name} onChange={v => handleInputChange('name', v)} />
-                          <InputField label="Email Address" icon={<Mail size={18}/>} placeholder="john@example.com" type="email" value={formData.email} onChange={v => handleInputChange('email', v)} />
+                          <InputField label="Full Name" icon={<User size={18}/>} placeholder="John Doe" value={formData.name} onChange={(v: string) => handleInputChange('name', v)} />
+                          <InputField label="Email Address" icon={<Mail size={18}/>} placeholder="john@example.com" type="email" value={formData.email} onChange={(v: string) => handleInputChange('email', v)} />
                        </div>
                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          <InputField label="Mobile Number" icon={<Phone size={18}/>} placeholder="+91 99999 99999" value={formData.phone} onChange={v => handleInputChange('phone', v)} />
-                          <InputField label="Password" icon={<Lock size={18}/>} placeholder="••••••••" type="password" value={formData.password} onChange={v => handleInputChange('password', v)} />
+                          <InputField label="Mobile Number" icon={<Phone size={18}/>} placeholder="+91 99999 99999" value={formData.phone} onChange={(v: string) => handleInputChange('phone', v)} />
+                          <InputField label="Password" icon={<Lock size={18}/>} placeholder="••••••••" type="password" value={formData.password} onChange={(v: string) => handleInputChange('password', v)} />
                        </div>
                        
                        <button 
@@ -224,7 +224,7 @@ const RegisterPage = () => {
                             currentValue={currentCondition}
                             setCurrentValue={setCurrentCondition}
                             onAdd={() => addItem('chronicConditions', currentCondition, setCurrentCondition)}
-                            onRemove={(i) => removeItem('chronicConditions', i)}
+                            onRemove={(i: number) => removeItem('chronicConditions', i)}
                           />
                           <ListManager 
                             label="Known Allergies" 
@@ -232,7 +232,7 @@ const RegisterPage = () => {
                             currentValue={currentAllergy}
                             setCurrentValue={setCurrentAllergy}
                             onAdd={() => addItem('allergies', currentAllergy, setCurrentAllergy)}
-                            onRemove={(i) => removeItem('allergies', i)}
+                            onRemove={(i: number) => removeItem('allergies', i)}
                           />
                        </div>
 

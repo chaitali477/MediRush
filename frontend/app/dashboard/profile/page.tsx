@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
-import { User, Phone, Mail, ShieldPulse, Heart, Truck, Hospital, Power, Edit3, ArrowLeft } from 'lucide-react';
+import { User, Phone, Mail, ShieldPlus, Heart, Truck, Hospital, Power, Edit3, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import api from '@/lib/api';
 
@@ -119,7 +119,7 @@ const ProfilePage = () => {
 
 const getRoleIcon = (role: string) => {
     switch(role) {
-        case 'patient': return <ShieldPulse size={16} />;
+        case 'patient': return <ShieldPlus size={16} />;
         case 'driver': return <Truck size={16} />;
         case 'hospital': return <Hospital size={16} />;
         default: return <User size={16} />;
@@ -234,7 +234,7 @@ const HospitalSection = ({ data }: any) => (
 const AdminSection = ({ data }: any) => (
     <div className="bg-white rounded-[40px] p-10 shadow-xl border border-slate-100">
         <div className="flex items-center gap-3 mb-8">
-            <ShieldPulse className="text-slate-900" size={24} />
+            <ShieldPlus className="text-slate-900" size={24} />
             <h3 className="text-xl font-black text-slate-900 uppercase tracking-tighter">Administrative Override</h3>
         </div>
         <div className="bg-slate-900 rounded-3xl p-8 text-white relative overflow-hidden">
@@ -243,7 +243,7 @@ const AdminSection = ({ data }: any) => (
                 <p className="text-sm font-mono opacity-60 break-all mb-4">MR_ADMIN_ROOT_0X5544CCBB_SARAH_WEST</p>
                 <button className="px-6 py-2 bg-blue-600 rounded-xl text-[10px] font-black uppercase tracking-widest shadow-lg shadow-blue-900/50">Regenerate Master Key</button>
             </div>
-            <div className="absolute top-0 right-0 p-10 opacity-10 pointer-events-none"><ShieldPulse size={120} /></div>
+            <div className="absolute top-0 right-0 p-10 opacity-10 pointer-events-none"><ShieldPlus size={120} /></div>
         </div>
     </div>
 );

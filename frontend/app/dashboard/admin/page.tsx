@@ -170,7 +170,7 @@ const AdminDashboard = () => {
 
         {/* Dynamic Main Content */}
         <main className="p-8">
-           {activeTab === 'dashboard' && renderDashboard()}
+           {activeTab === 'dashboard' && renderDashboard(setActiveTab)}
            {activeTab === 'map' && renderMap(selectedUnit, setSelectedUnit)}
            {activeTab === 'resources' && renderResources()}
            {activeTab === 'dispatch' && renderDispatch(activeDispatchUnit, setActiveDispatchUnit)}
@@ -282,7 +282,7 @@ const AdminDashboard = () => {
 
 // --- Sub-render functions ---
 
-const renderDashboard = () => (
+const renderDashboard = (setActiveTab: (tab: string) => void) => (
   <>
      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
         <StatCard title="Active SOS Events" value="12" change="+2 in last 5m" icon={<Activity className="text-red-500" />} />

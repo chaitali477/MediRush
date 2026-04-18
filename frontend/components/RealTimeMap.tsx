@@ -31,13 +31,14 @@ interface RealTimeMapProps {
   userLocation: [number, number];       // [lat, lng] - Usually the Blue Dot (Self)
   targetLocation?: [number, number];     // [lat, lng] - Usually the Red Dot (Objective)
   hospitalLocation?: [number, number];   // [lat, lng] - Target Medical Facility
+  patientLocation?: [number, number];    // [lat, lng] - Patient location for hospital view
   hospitals?: Array<{name: string, location: [number, number]}>;
   accuracy?: number;
   zoom?: number;
   mode?: 'patient' | 'driver' | 'hospital' | 'admin';
 }
 
-const RealTimeMap = ({ userLocation, targetLocation, hospitalLocation, hospitals = [], accuracy = 50, zoom = 15, mode = 'patient' }: RealTimeMapProps) => {
+const RealTimeMap = ({ userLocation, targetLocation, hospitalLocation, patientLocation, hospitals = [], accuracy = 50, zoom = 15, mode = 'patient' }: RealTimeMapProps) => {
   const [isMounted, setIsMounted] = useState(false);
   const [icons, setIcons] = useState<any>(null);
 
