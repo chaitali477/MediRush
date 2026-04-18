@@ -7,6 +7,15 @@ const userSchema = new mongoose.Schema({
   password: { type: String, required: true },
   role: { type: String, enum: ['patient', 'driver', 'hospital', 'admin'], required: true },
   phone: { type: String, required: true },
+  medicalRecord: {
+    bloodGroup: { type: String },
+    chronicConditions: [String],
+    allergies: [String],
+    emergencyContact: {
+       name: { type: String },
+       phone: { type: String }
+    }
+  },
   location: {
     type: { type: String, default: 'Point' },
     coordinates: { type: [Number], default: [0, 0] } // [longitude, latitude]

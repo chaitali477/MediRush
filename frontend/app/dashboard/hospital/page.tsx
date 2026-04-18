@@ -24,18 +24,23 @@ const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), {
   loading: () => <div className="h-full w-full bg-slate-100 animate-pulse rounded-[48px]" />
 });
 
+import { useAuth } from '@/context/AuthContext';
+
 const HospitalDashboard = () => {
   const router = useRouter();
+  const { user, login: updateAuth, logout } = useAuth();
   const [activeTab, setActiveTab] = useState('dashboard');
   const [isEditing, setIsEditing] = useState(false);
   const [isSosActive, setIsSosActive] = useState(false);
   const [selectedUnit, setSelectedUnit] = useState<any>(null);
   const [isNotificationsOpen, setIsNotificationsOpen] = useState(false);
+  
+  // Use user from context instead of static state
   const [userData, setUserData] = useState({
-    name: "Dr. Sarah West",
-    role: "Hospital Clinical Director",
-    email: "sarah.west@medirush.hsp",
-    phone: "+1 (555) 441-5678",
+    name: user?.name || "Dr. Sarah West",
+    role: user?.role || "Hospital Clinical Director",
+    email: user?.email || "sarah.west@medirush.hsp",
+    phone: user?.phone || "+1 (555) 441-5678",
     employeeId: "#HSP-4411",
     clearance: "LEVEL 4"
   });
@@ -101,7 +106,7 @@ const HospitalDashboard = () => {
            </div>
            
            <button 
-             onClick={() => router.push('/')}
+             onClick={() => { logout(); router.push('/'); }}
              className="w-full flex items-center gap-3 px-4 py-3 text-red-600 font-bold hover:bg-red-50 rounded-xl transition-all"
            >
               <Power size={20} />
@@ -167,7 +172,7 @@ const HospitalDashboard = () => {
                onClick={() => setActiveTab('settings')}
             />
             <button 
-              onClick={() => setActiveTab('profile')}
+              onClick={() => router.push('/dashboard/profile')}
               className={`flex items-center gap-3 pl-4 border-l border-gray-100 hover:opacity-80 transition-all ${activeTab === 'profile' ? 'text-blue-600' : ''}`}
             >
                <div className="text-right">

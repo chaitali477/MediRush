@@ -1,6 +1,9 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
+import Link from 'next/link';
 import { 
   Navigation, 
   MapPin, 
@@ -11,7 +14,8 @@ import {
   Phone,
   Settings,
   Activity,
-  Zap
+  Zap,
+  Power
 } from 'lucide-react';
 import api from '@/lib/api';
 import dynamic from 'next/dynamic';
@@ -23,6 +27,8 @@ const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), {
 });
 
 const DriverDashboard = () => {
+  const router = useRouter();
+  const { user, logout } = useAuth();
   const [status, setStatus] = useState('available'); // available, busy, on_route
   const [currentJob, setCurrentJob] = useState<any>(null);
   const [missionActive, setMissionActive] = useState(false);
@@ -248,13 +254,18 @@ const DriverDashboard = () => {
           </div>
         </div>
         <div className="flex gap-4 items-center">
-           <div className="text-right hidden sm:block">
-              <p className="text-xs font-black uppercase tracking-widest">Officer Mike</p>
-              <p className="text-[10px] text-blue-500 font-bold">UNIT_MED_911</p>
-           </div>
-           <div className="w-10 h-10 bg-slate-900 rounded-2xl flex items-center justify-center border border-white/10">
-              <Settings className="w-5 h-5 text-gray-500" />
-           </div>
+           <Link href="/dashboard/profile">
+              <div className="text-right cursor-pointer hover:opacity-80 transition-opacity">
+                 <p className="text-xs font-black uppercase tracking-widest">{user?.name || 'Officer'}</p>
+                 <p className="text-[10px] text-blue-500 font-bold uppercase">{user?.role === 'driver' ? 'Unit Dispatcher' : user?.role}</p>
+              </div>
+           </Link>
+           <button 
+             onClick={() => { logout(); router.push('/'); }}
+             className="w-10 h-10 bg-slate-900 rounded-2xl flex items-center justify-center border border-white/10 text-red-500 hover:bg-red-500/10 transition-all"
+           >
+              <Power className="w-5 h-5" />
+           </button>
         </div>
       </div>
  

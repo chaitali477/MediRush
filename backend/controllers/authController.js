@@ -7,11 +7,11 @@ const generateToken = (id) => {
 
 export const register = async (req, res) => {
   try {
-    const { name, email, password, role, phone, location } = req.body;
+    const { name, email, password, role, phone, location, medicalRecord } = req.body;
     const userExists = await User.findOne({ email });
     if (userExists) return res.status(400).json({ message: 'User already exists' });
 
-    const user = await User.create({ name, email, password, role, phone, location });
+    const user = await User.create({ name, email, password, role, phone, location, medicalRecord });
     res.status(201).json({
       _id: user._id,
       name: user.name,

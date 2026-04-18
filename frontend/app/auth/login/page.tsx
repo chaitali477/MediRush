@@ -5,6 +5,8 @@ import { motion } from 'framer-motion';
 import api from '@/lib/api';
 import { useAuth } from '@/context/AuthContext';
 
+import Link from 'next/link';
+
 const LoginPage = () => {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -70,7 +72,10 @@ const LoginPage = () => {
            </button>
         </form>
 
-        <div className="mt-10 pt-8 border-t border-gray-50 text-center">
+        <div className="mt-10 pt-8 border-t border-gray-50 text-center space-y-4">
+           <p className="text-xs font-bold text-gray-800 uppercase tracking-widest">
+              Don't have an account? <Link href={`/auth/register?role=${role}`} className="text-blue-600 hover:underline">Sign Up</Link>
+           </p>
            <p className="text-xs font-bold text-gray-400 uppercase tracking-widest">Internal Use Only • MediRush Security</p>
         </div>
       </motion.div>

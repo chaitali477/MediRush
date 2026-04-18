@@ -1,12 +1,14 @@
 "use client";
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Phone, MapPin, Activity, Bell, Settings, Navigation } from 'lucide-react';
+import { Phone, MapPin, Activity, Bell, Settings, Navigation, Power } from 'lucide-react';
 import api from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { socket } from '@/lib/socket';
 
-import { useSearchParams } from 'next/navigation';
+import { useSearchParams, useRouter } from 'next/navigation';
+import { useAuth } from '@/context/AuthContext';
+import Link from 'next/link';
 
 const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), {
   ssr: false,
@@ -14,6 +16,8 @@ const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), {
 });
 
 const PatientDashboard = () => {
+  const router = useRouter();
+  const { user: formData, logout } = useAuth();
   const searchParams = useSearchParams();
   const autoSos = searchParams.get('auto_sos') === 'true';
   const [sosActive, setSosActive] = useState(false);
@@ -182,12 +186,17 @@ const PatientDashboard = () => {
           <h1 className="text-xl font-black text-slate-800 tracking-tighter uppercase">MediRush</h1>
         </div>
         <div className="flex gap-4">
-          <button className="w-10 h-10 bg-slate-50 rounded-2xl flex items-center justify-center border border-slate-200">
-            <Bell className="w-5 h-5 text-slate-400" />
+          <Link href="/dashboard/profile">
+             <div className="w-10 h-10 bg-blue-600 rounded-2xl border-2 border-white shadow-sm overflow-hidden flex items-center justify-center text-white font-bold text-xs cursor-pointer hover:scale-110 transition-transform">
+                {formData?.name?.split(' ').map((n: string) => n[0]).join('') || 'JW'}
+             </div>
+          </Link>
+          <button 
+            onClick={() => { logout(); router.push('/'); }}
+            className="w-10 h-10 bg-slate-50 rounded-2xl flex items-center justify-center border border-slate-200 text-red-600 hover:bg-red-50 transition-colors shadow-sm"
+          >
+            <Power className="w-5 h-5" />
           </button>
-          <div className="w-10 h-10 bg-blue-600 rounded-2xl border-2 border-white shadow-sm overflow-hidden flex items-center justify-center text-white font-bold text-xs">
-            JW
-          </div>
         </div>
       </header>
 
