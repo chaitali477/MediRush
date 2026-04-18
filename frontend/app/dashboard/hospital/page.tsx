@@ -1,5 +1,5 @@
 "use client";
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
@@ -17,6 +17,12 @@ import {
   Hospital
 } from 'lucide-react';
 import { socket } from '@/lib/socket';
+import dynamic from 'next/dynamic';
+
+const RealTimeMap = dynamic(() => import('@/components/RealTimeMap'), { 
+  ssr: false,
+  loading: () => <div className="h-full w-full bg-slate-100 animate-pulse rounded-[48px]" />
+});
 
 const HospitalDashboard = () => {
   const router = useRouter();
