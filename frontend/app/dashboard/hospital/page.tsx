@@ -183,12 +183,72 @@ const HospitalDashboard = () => {
         <main className="p-8">
            {activeTab === 'dashboard' && renderDashboard()}
            {activeTab === 'map' && (
-              <RealTimeMap 
-                userLocation={[28.6139, 77.2090]} // Delta Center
-                targetLocation={activeEmergency?.ambulanceLocation}
-                hospitals={[]} // We'll add dynamic fetch if needed
-                mode="hospital"
-              />
+              <div className="relative h-[650px] w-full bg-white rounded-[40px] overflow-hidden shadow-2xl border-8 border-white group">
+                 <RealTimeMap 
+                   userLocation={[28.6139, 77.2090]} // Delta Center
+                   targetLocation={activeEmergency?.ambulanceLocation || [28.6180, 77.2150]}
+                   patientLocation={activeEmergency?.patientLocation || [28.6100, 77.2000]}
+                   hospitals={[{ name: 'AIIMS Delhi', location: [28.6139, 77.2090] }]}
+                   mode="hospital"
+                 />
+
+                 {/* Tactical Map Overlay */}
+                 <div className="absolute top-10 left-10 z-20 flex flex-col gap-4">
+                    <div className="bg-slate-900/90 backdrop-blur-xl p-6 rounded-[32px] border border-white/10 shadow-3xl w-72">
+                       <div className="flex justify-between items-center mb-6">
+                          <div className="flex items-center gap-2">
+                             <div className="w-2 h-2 bg-red-500 rounded-full animate-pulse" />
+                             <p className="text-[10px] font-black text-white uppercase tracking-widest">Active Rescue: UNIT_911</p>
+                          </div>
+                          <Activity size={14} className="text-red-500" />
+                       </div>
+                       <div className="space-y-4">
+                          <div>
+                             <p className="text-[8px] font-bold text-slate-500 uppercase mb-1">Incoming Condition</p>
+                             <p className="text-sm font-black text-white uppercase italic">Critical Cardiac Alert</p>
+                          </div>
+                          <div className="flex justify-between items-end">
+                             <div>
+                                <p className="text-[8px] font-bold text-slate-500 uppercase mb-1">Target ETA</p>
+                                <p className="text-2xl font-black text-blue-400">4m 12s</p>
+                             </div>
+                             <div className="text-right">
+                                <p className="text-[8px] font-bold text-slate-500 uppercase mb-1">ICU Slot</p>
+                                <p className="text-xs font-black text-green-500">RESERVED</p>
+                             </div>
+                          </div>
+                       </div>
+                    </div>
+
+                    <div className="bg-white/95 backdrop-blur-sm p-4 rounded-2xl border border-slate-100 shadow-xl w-48">
+                       <p className="text-[8px] font-black text-slate-400 uppercase tracking-widest mb-3">Map Legend</p>
+                       <div className="space-y-2">
+                          <div className="flex items-center gap-3">
+                             <div className="w-2.5 h-2.5 bg-blue-600 rounded-full" />
+                             <p className="text-[10px] font-bold text-slate-700">Hospital (Alpha)</p>
+                          </div>
+                          <div className="flex items-center gap-3">
+                             <div className="w-2.5 h-2.5 bg-red-600 rounded-full animate-pulse" />
+                             <p className="text-[10px] font-bold text-slate-700">Ambulance_911</p>
+                          </div>
+                          <div className="flex items-center gap-3">
+                             <div className="w-2.5 h-2.5 bg-green-500 rounded-full" />
+                             <p className="text-[10px] font-bold text-slate-700">Extraction Pt</p>
+                          </div>
+                       </div>
+                    </div>
+                 </div>
+
+                 {/* Bottom Controls */}
+                 <div className="absolute bottom-10 right-10 z-20 flex gap-3">
+                    <button className="bg-slate-900 text-white px-6 py-3 rounded-2xl font-black text-[10px] uppercase tracking-widest hover:bg-slate-800 transition-all shadow-xl italic">
+                       Contact Dispatch
+                    </button>
+                    <button className="bg-blue-600 text-white w-12 h-12 rounded-2xl flex items-center justify-center shadow-xl hover:bg-blue-700 transition-all">
+                       <Truck size={20} />
+                    </button>
+                 </div>
+              </div>
            )}
            {activeTab === 'resources' && renderResources()}
            {activeTab === 'dispatch' && renderDispatch()}
