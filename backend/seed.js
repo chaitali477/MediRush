@@ -16,6 +16,7 @@ const seedData = async () => {
     // 1. Clear Data (Strategic Reset)
     await Hospital.deleteMany({});
     await Ambulance.deleteMany({});
+    await User.deleteMany({}); // ADDED: Clear users to fix hashing issues
     
     // 2. Resolve Command Access (Admin)
     let admin = await User.findOne({ role: 'admin' });
@@ -75,7 +76,8 @@ const seedData = async () => {
     
     await Hospital.insertMany([...delhiHospitals, ...puneHospitals]);
 
-    // 5. Seed Drivers & Units
+    // 5. Seed Users (All Roles)
+    // - Driver Delhi
     let driverDelhi = await User.findOne({ email: 'mike@medirush.io' });
     if (!driverDelhi) {
         driverDelhi = await User.create({
@@ -87,6 +89,7 @@ const seedData = async () => {
         });
     }
 
+    // - Driver Pune
     let driverPune = await User.findOne({ email: 'pune.unit@medirush.io' });
     if (!driverPune) {
         driverPune = await User.create({
@@ -98,7 +101,31 @@ const seedData = async () => {
         });
     }
 
-    // Assign Units
+    // - Hospital Controller (Pune)
+    let hospitalUser = await User.findOne({ email: 'ruby.hall@medirush.io' });
+    if (!hospitalUser) {
+        hospitalUser = await User.create({
+            name: 'Dr. Ruby Hall Controller',
+            email: 'ruby.hall@medirush.io',
+            password: 'password123',
+            role: 'hospital',
+            phone: '7777777777'
+        });
+    }
+
+    // - Standard Patient
+    let patient = await User.findOne({ email: 'user@medirush.io' });
+    if (!patient) {
+        patient = await User.create({
+            name: 'John Doe',
+            email: 'user@medirush.io',
+            password: 'password123',
+            role: 'patient',
+            phone: '1112223333'
+        });
+    }
+
+    // 6. Assign Units
     await Ambulance.create([
         {
             driverId: driverDelhi._id,
