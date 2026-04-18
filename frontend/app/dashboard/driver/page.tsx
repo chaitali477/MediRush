@@ -14,6 +14,7 @@ import {
   Zap,
   Power
 } from 'lucide-react';
+import api from '@/lib/api';
 import dynamic from 'next/dynamic';
 import { socket } from '@/lib/socket';
 
